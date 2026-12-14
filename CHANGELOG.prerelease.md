@@ -1,3 +1,7 @@
+## 11.1.0-alpha.3
+
+- WC: Make code snippet format configurable - [#38259](https://github.com/storybookjs/storybook/pull/38259), thanks @huang-julien!
+
 ## 11.1.0-alpha.2
 
 - Addon MCP: Remove MCP Apps support - [#38137](https://github.com/storybookjs/storybook/pull/38137), thanks @JReinhold!
