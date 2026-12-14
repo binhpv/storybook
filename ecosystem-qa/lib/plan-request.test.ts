@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { headerOfName, planRequest } from './plan-request.ts';
+import { headerOfName, planMismatch, planRequest } from './plan-request.ts';
 
 describe('planRequest', () => {
   it('takes a line alone, so the agent writes the plan at the newest prerelease', () => {
@@ -109,5 +109,45 @@ describe('headerOfName', () => {
     ['11.0.2.window.json', undefined],
   ])('reads %j', (file, header) => {
     expect(headerOfName(file)).toEqual(header);
+  });
+});
+
+describe('planMismatch', () => {
+  const plan = {
+    line: '11.0',
+    version: '11.0.2',
+    start: { tag: 'v11.0.1' },
+    end: { tag: 'v11.0.2' },
+  };
+
+  it('accepts the plan of the line asked for, at any version when none was asked for', () => {
+    expect(planMismatch(plan, { kind: 'line', name: '11.0', line: '11.0' })).toBeUndefined();
+    expect(
+      planMismatch(plan, {
+        kind: 'patch',
+        name: '11.0.2',
+        line: '11.0',
+        version: '11.0.2',
+        window: { from: 'v11.0.1', to: 'v11.0.2' },
+      })
+    ).toBeUndefined();
+  });
+
+  it('refuses the plan of another line, of another version, or of another window of a patch', () => {
+    expect(planMismatch(plan, { kind: 'line', name: '11.1', line: '11.1' })).toBe(
+      'The plan is for the line 11.0, not for 11.1.'
+    );
+    expect(
+      planMismatch(plan, { kind: 'line', name: '11.0', line: '11.0', version: '11.0.0-beta.2' })
+    ).toBe('The plan is for the version 11.0.2, not for 11.0.0-beta.2.');
+    expect(
+      planMismatch(plan, {
+        kind: 'patch',
+        name: '11.0.2',
+        line: '11.0',
+        version: '11.0.2',
+        window: { from: 'v11.0.0', to: 'v11.0.2' },
+      })
+    ).toBe('The plan has the window from v11.0.1 to v11.0.2, not from v11.0.0 to v11.0.2.');
   });
 });

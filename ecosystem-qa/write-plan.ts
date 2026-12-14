@@ -28,8 +28,7 @@ import { CHECK_FILE, planFileNames, readHandedOver } from './lib/plan-artifact.t
 import { checkPlanText } from './lib/plan-check.ts';
 import { draftOfPlan } from './lib/plan-draft.ts';
 import { renderPlan } from './lib/plan-layout.ts';
-import { planRequest, type PlanRequest } from './lib/plan-request.ts';
-import type { Plan } from './lib/plan-schema.ts';
+import { planMismatch, planRequest, type PlanRequest } from './lib/plan-request.ts';
 import { fence } from './lib/proposals.ts';
 import { proxyForSandbox, refuseKeyInSandbox } from './lib/sandbox-key.ts';
 import { writeStepSummary } from './lib/step-summary.ts';
@@ -239,7 +238,7 @@ const runAgent = async (planned: PlanRequest) => {
         }
       ),
     });
-    keyProxy = await proxyForSandbox(credential.value, sandbox.sandboxId ?? '', note);
+    keyProxy = await proxyForSandbox(credential.value, sandbox, note);
     const agent = claudeCode(values.model, { effort: 'high', env: keyProxy.agentEnv });
     await refuseKeyInSandbox(keyProxy, sandbox, agent, note);
     await sandbox.run({
@@ -272,9 +271,10 @@ const runAgent = async (planned: PlanRequest) => {
   } finally {
     keyProxy?.close();
     if (sandbox) {
-      await within(600, 'Closing the sandbox', sandbox.close()).catch((error: unknown) =>
-        note(`The sandbox could not be closed: ${String(error)}`)
-      );
+      // A sandbox that may still run can still write to the inbox.
+      await within(600, 'Closing the sandbox', sandbox.close()).catch((error: unknown) => {
+        failure ??= `The sandbox could not be closed, so nothing it wrote is handed over: ${String(error)}`;
+      });
     }
     await new Promise((done) => stream.end(done));
   }
@@ -323,23 +323,7 @@ const check = spawnSync(
   { encoding: 'utf8' }
 );
 const plan = checkPlanText(readFileSync(join(checked, names.plan), 'utf8'), { catalog: [] }).plan;
-const mismatchOf = (written: Plan): string | undefined => {
-  if (written.line !== request.line) {
-    return `The plan is for the line ${written.line}, not for ${request.line}.`;
-  }
-  if (request.version && written.version !== request.version) {
-    return `The plan is for the version ${written.version}, not for ${request.version}.`;
-  }
-  const { start, end } = written;
-  if (
-    request.kind === 'patch' &&
-    (start.tag !== request.window.from || end.tag !== request.window.to)
-  ) {
-    return `The plan has the window from ${start.tag} to ${end.tag}, not from ${request.window.from} to ${request.window.to}.`;
-  }
-  return undefined;
-};
-const mismatch = plan ? mismatchOf(plan) : undefined;
+const mismatch = plan && planMismatch(plan, request);
 const checkOutput = forJobLog(`${check.stdout}${check.stderr}`.trim());
 summarize([checkOutput, ...(mismatch ? [mismatch] : [])].join('\n'));
 if (check.status !== 0 || mismatch) {

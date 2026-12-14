@@ -22,6 +22,27 @@ export type PlanRequest =
       window: { from: string; to: string };
     };
 
+// Say why a plan that passes check is still not the plan that was asked for.
+export const planMismatch = (
+  plan: { line: string; version: string; start: { tag: string }; end: { tag: string } },
+  request: PlanRequest
+): string | undefined => {
+  if (plan.line !== request.line) {
+    return `The plan is for the line ${plan.line}, not for ${request.line}.`;
+  }
+  if (request.version && plan.version !== request.version) {
+    return `The plan is for the version ${plan.version}, not for ${request.version}.`;
+  }
+  const { start, end } = plan;
+  if (
+    request.kind === 'patch' &&
+    (start.tag !== request.window.from || end.tag !== request.window.to)
+  ) {
+    return `The plan has the window from ${start.tag} to ${end.tag}, not from ${request.window.from} to ${request.window.to}.`;
+  }
+  return undefined;
+};
+
 type Inputs = { line: string; version?: string | undefined; from?: string | undefined };
 
 // Read the inputs of a plan run, or say why they are refused. A published patch of the line, such
